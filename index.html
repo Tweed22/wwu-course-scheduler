@@ -3787,6 +3787,7 @@ const SEED_COURSES = WWU_ROTATION;
    contract, and they survive a cleared cache. Add new ones as they come up. */
 const COURSE_CREDITS = {
   "EQE 587": 6,
+  "RSH 520": 6,
 };
 /* Credit hours for a course — the override wins, then whatever the record carries,
    then the 3-credit default. Used by the contract generators and the rotation merge
@@ -10574,6 +10575,14 @@ async function loadContractData(force){
   })();
   try { return await _contractLoading; } finally { _contractLoading = null; }
 }
+// Credits the scheduler knows for a course: only the explicit COURSE_CREDITS
+// override. The rotation sheet has no credits column, so a course record's 3 is
+// usually a placeholder — the load math then falls back to the registrar's
+// credits (Owlnet, then the contracting apps) before assuming 3.
+function _ldCatalogCredits(code){
+  const v = COURSE_CREDITS[canonicalCourseCode(code || "")];
+  return v != null ? Number(v) : null;
+}
 // The scheduler's sections for one semester in the engine's shape.
 // opts.override = { offeringId, instructor } tries a different instructor on one
 // section; opts.extra adds a section that doesn't exist yet (Add Section, a request).
@@ -10591,7 +10600,7 @@ function _ldSchedulerSections(semester, year, opts){
       title: crs.title || o.owlnetTitle || "", sub: o.subterm, slot: o.rotationSlot,
       instructor: (op.override && op.override.offeringId === o.id) ? op.override.instructor : o.instructor,
       enrolled: (o.owlnetSeatsCap != null && o.owlnetSeatsOpen != null) ? Math.max(0, Number(o.owlnetSeatsCap) - Number(o.owlnetSeatsOpen)) : null,
-      catalogCredits: Number(crs.credits) || null,
+      catalogCredits: _ldCatalogCredits(crs.code || o.courseCode),
       started: start ? start <= today : null,
     });
   });
@@ -10968,7 +10977,7 @@ function _ldRequestContext(r, existing){
   const crs = (state.courses || []).find(c => canonicalCourseCode(c.code || "") === code) || {};
   return { ...base, semester: r.term, year: r.year, section: r.sectionNumber || "",
            extra: { id: "__request__", code, sec: "", prog: r.modality === "On-Ground" ? "semester" : "online", lab: false,
-                    title: crs.title || "", sub: "", slot: "", enrolled: null, catalogCredits: Number(crs.credits) || null } };
+                    title: crs.title || "", sub: "", slot: "", enrolled: null, catalogCredits: _ldCatalogCredits(code) } };
 }
 
 /* ─── "Submitted over the limit" (Verification → Faculty loads, admins) ────── */
@@ -12160,7 +12169,7 @@ function saveSectionFromModal() {
   const online = !!((c.onlineFall || []).length || (c.onlineSpring || []).length || (c.onlineSummer || []).length);
   loadGate({ semester, year, instructor: instr, okLabel: "Add anyway", verb: "add the section",
              extra: { id: "__new__", code: canonicalCourseCode(c.code || ""), sec: "", prog: online ? "online" : "semester",
-                      lab: false, title: c.title || "", sub: "", slot: "", enrolled: null, catalogCredits: Number(c.credits) || null } },
+                      lab: false, title: c.title || "", sub: "", slot: "", enrolled: null, catalogCredits: _ldCatalogCredits(c.code) } },
     overs => _saveSectionFromModalNow(overs));
 }
 function _saveSectionFromModalNow(overs) {
