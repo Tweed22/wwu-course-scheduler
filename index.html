@@ -6283,6 +6283,11 @@ function syncOfferingsFromRotation(defaultYear, semesterFilter, opts) {
         const primarySubterm = (subtermsForSlot(slot) || [])[0];
         const sk = primarySubterm ? `${c.code}|${semester}|${primarySubterm}|${storedYear}` : null;
         if (sk && haveSubterm.has(sk)) continue;
+        // The rotation sync builds only ONLINE rows, so say so on the row. Left
+        // blank, offeringModality() could borrow "On-Ground" from an on-ground
+        // Add request for the same course and term — the next sync then no
+        // longer counted the row and made another (ART 140 Spring 2027: 33
+        // empty duplicates, Dec 15–23, 2026).
         const offering = newOffering({
           courseId: c.id,
           courseCode: c.code,
@@ -6290,6 +6295,7 @@ function syncOfferingsFromRotation(defaultYear, semesterFilter, opts) {
           rotationSlot: slot,
           subterm: primarySubterm || "1A",
           length: SLOT_LENGTH[slot] || "5 Weeks",
+          modality: "Online",
         });
         toAdd.push(offering);
         haveCombo.add(k);
@@ -8374,7 +8380,12 @@ function offeringModality(o) {
     if ((o.addRequestId && r.id === o.addRequestId) || (r.offeringId && r.offeringId === o.id)) return r.modality;
   }
   const said = new Set();
-  for (const r of state.requests || []) {
+  // 5- and 10-week rotation slots (A, B, C, F, L) are the online program — an
+  // on-ground section runs the full semester — so a course-and-term match to an
+  // on-ground Add request must not relabel one of them (see the ART 140 note in
+  // syncOfferingsFromRotation).
+  const onlineOnlySlot = ["A", "B", "C", "F", "L"].includes(o.rotationSlot);
+  for (const r of (onlineOnlySlot ? [] : (state.requests || []))) {
     if (!ADD_TYPES.includes(r.changeType)) continue;
     if (r.offeringId && r.offeringId !== o.id) continue;   // belongs to a different section
     if (!["Approved", "Finalized"].includes(r.status)) continue;
